@@ -1,0 +1,9 @@
+flask
+numpy
+pandas
+pillow
+requests
+scikit-learn
+tensorflow
+tqdm
+keras-cv

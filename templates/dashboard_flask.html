@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Wildlife Biodiversity Monitoring Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f5f7fa; padding: 20px; }
+        h1 { color: #2c3e50; margin-bottom: 10px; }
+        h2 { color: #34495e; margin: 20px 0 10px; }
+        
+        .container { max-width: 1400px; margin: 0 auto; }
+        
+        /* Metrics Cards */
+        .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-bottom: 30px; }
+        .metric-card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .metric-card h3 { color: #7f8c8d; font-size: 14px; text-transform: uppercase; margin-bottom: 10px; }
+        .metric-card .value { font-size: 32px; font-weight: bold; color: #2c3e50; }
+        .metric-card.highlight { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; }
+        .metric-card.highlight h3 { color: rgba(255,255,255,0.8); }
+        .metric-card.highlight .value { color: white; }
+        
+        /* Alerts */
+        .alerts { margin-bottom: 30px; }
+        .alert { padding: 15px 20px; border-radius: 8px; margin-bottom: 10px; border-left: 4px solid; }
+        .alert.critical { background: #fee; border-color: #c0392b; color: #c0392b; }
+        .alert.high { background: #ffeaa7; border-color: #f39c12; color: #d35400; }
+        .alert.warning { background: #f8f9fa; border-color: #3498db; color: #2980b9; }
+        
+        /* Map and Charts */
+        .dashboard-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 30px; }
+        .panel { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .panel h3 { color: #34495e; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 2px solid #ecf0f1; }
+        
+        #map { height: 400px; width: 100%; border-radius: 8px; }
+        
+        /* Table */
+        table { border-collapse: collapse; width: 100%; margin-top: 20px; }
+        th, td { border: 1px solid #ecf0f1; padding: 12px; text-align: left; }
+        th { background: #34495e; color: white; font-weight: 600; }
+        tr:nth-child(even) { background: #f8f9fa; }
+        tr:hover { background: #e8f4f8; }
+        
+        .confidence-high { color: #27ae60; font-weight: bold; }
+        .confidence-medium { color: #f39c12; }
+        .confidence-low { color: #e74c3c; }
+        
+        /* Navigation */
+        .nav { display: flex; gap: 15px; margin-bottom: 20px; }
+        .nav a { padding: 10px 20px; background: #3498db; color: white; text-decoration: none; border-radius: 5px; }
+        .nav a:hover { background: #2980b9; }
+        
+        @media (max-width: 900px) {
+            .dashboard-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Wildlife Biodiversity Monitoring Dashboard</h1>
+        <div class="nav">
+            <a href="/">Back to Upload</a>
+            <a href="/dashboard">Dashboard</a>
+        </div>
+        <!-- Biodiversity Metrics -->
+        <div class="metrics">
+            <div class="metric-card highlight">
+                <h3>Species Richness</h3>
+                <div class="value">{{ richness }}</div>
+                <p>Unique species detected (30 days)</p>
+            </div>
+            <div class="metric-card">
+                <h3>Shannon Diversity Index</h3>
+                <div class="value">{{ shannon }}</div>
+                <p>Ecological diversity measure</p>
+            </div>
+            <div class="metric-card">
+                <h3>Total Sightings</h3>
+                <div class="value">{{ predictions|length }}</div>
+                <p>Recent observations</p>
+            </div>
+        </div>
+        
+        <!-- Conservation Alerts -->
+        {% if alerts and alerts|length > 0 %}
+        <div class="alerts">
+            <h2>Conservation Alerts</h2>
+            {% for alert in alerts %}
+                {% if 'CRITICAL' in alert %}
+                    <div class="alert critical">{{ alert }}</div>
+                {% elif 'HIGH' in alert %}
+                    <div class="alert high">{{ alert }}</div>
+                {% else %}
+                    <div class="alert warning">{{ alert }}</div>
+                {% endif %}
+            {% endfor %}
+        </div>
+        {% endif %}
+        
+        <!-- Map and Daily Counts -->
+        <div class="dashboard-grid">
+            <div class="panel">
+                <h3>Species Sightings Map</h3>
+                <div id="map"></div>
+                <script id="geojson-data" type="application/json">{{ geojson|tojson }}</script>
+            </div>
+            <div class="panel">
+                <h3>Daily Species Counts</h3>
+                <div style="overflow-x: auto;">
+                    {{ daily_counts|safe }}
+                </div>
+            </div>
+        </div>
+        
+        <!-- Predictions Table -->
+        <div class="panel">
+            <h3>Recent Predictions</h3>
+            {% if predictions and predictions|length > 0 %}
+            <table>
+                <tr>
+                    <th>Species</th>
+                    <th>Confidence</th>
+                    <th>Location (Lat, Lon)</th>
+                    <th>Habitat</th>
+                    <th>Device</th>
+                    <th>Timestamp</th>
+                </tr>
+                {% for row in predictions %}
+                <tr>
+                    <td><strong>{{ row['species'] }}</strong></td>
+                    <td class="{% if row['confidence'] >= 80 %}confidence-high{% elif row['confidence'] >= 50 %}confidence-medium{% else %}confidence-low{% endif %}">
+                        {{ row['confidence'] }}%
+                    </td>
+                    <td>{{ "%.4f"|format(row['lat']) }}, {{ "%.4f"|format(row['lon']) }}</td>
+                    <td>{{ row.get('habitat', 'N/A') }}</td>
+                    <td>{{ row.get('device_id', 'web') }}</td>
+                    <td>{{ row['timestamp'] }}</td>
+                </tr>
+                {% endfor %}
+            </table>
+            {% else %}
+            <p>No prediction data available yet. Upload images to start tracking wildlife.</p>
+            {% endif %}
+        </div>
+    </div>
+    
+    <script>
+        // Initialize map
+        document.addEventListener("DOMContentLoaded", function() {
+            var map = L.map('map').setView([-1.286389, 36.817223], 8); // Default to Nairobi
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(map);
+            
+            // Parse GeoJSON data
+            var geojsonData = [];
+            var geojsonElement = document.getElementById('geojson-data');
+            if (geojsonElement) {
+                try {
+                    geojsonData = JSON.parse(geojsonElement.textContent || '[]');
+                } catch (err) {
+                    geojsonData = [];
+                }
+            }
+
+            if (Array.isArray(geojsonData) && geojsonData.length > 0) {
+                var colorMap = {
+                    'gazelle': 'green',
+                    'buffalo': 'red',
+                    'zebra': 'blue',
+                    'wildebeest': 'black',
+                    'unknown': 'orange'
+                };
+
+                function getResponsiveRadius() {
+                    var mapRect = map.getContainer().getBoundingClientRect();
+                    var shortestSide = Math.min(mapRect.width || 400, mapRect.height || 400);
+                    return Math.max(4, Math.min(10, Math.round(shortestSide / 50)));
+                }
+
+                function markerStyle(species) {
+                    var radius = getResponsiveRadius();
+                    return {
+                        radius: radius,
+                        fillColor: colorMap[species] || colorMap.unknown,
+                        color: 'white',
+                        weight: Math.max(1, Math.round(radius / 3)),
+                        fillOpacity: 0.85
+                    };
+                }
+
+                var markers = [];
+                geojsonData.forEach(function(feature) {
+                    if (!feature || !feature.geometry || !feature.properties) {
+                        return;
+                    }
+                    var coords = feature.geometry.coordinates || [];
+                    if (coords.length < 2) {
+                        return;
+                    }
+
+                    var lon = Number(coords[0]);
+                    var lat = Number(coords[1]);
+                    if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat === -1 || lon === -1) {
+                        return;
+                    }
+
+                    var species = String(feature.properties.species || 'unknown').toLowerCase();
+                    var marker = L.circleMarker([lat, lon], markerStyle(species)).addTo(map).bindPopup(
+                        '<strong>' + String(feature.properties.species || 'Unknown') + '</strong><br>' +
+                        'Confidence: ' + String(feature.properties.confidence || 'N/A') + '%<br>' +
+                        'Time: ' + String(feature.properties.timestamp || 'N/A')
+                    );
+                    marker.species = species;
+                    markers.push(marker);
+                });
+
+                function resizeMarkers() {
+                    markers.forEach(function(marker) {
+                        if (!marker || typeof marker.setStyle !== 'function') {
+                            return;
+                        }
+                        marker.setStyle(markerStyle(marker.species || 'unknown'));
+                    });
+                }
+
+                window.addEventListener('resize', function() {
+                    map.invalidateSize();
+                    resizeMarkers();
+                });
+
+                if (markers.length > 0) {
+                    var group = L.featureGroup(markers);
+                    map.fitBounds(group.getBounds().pad(0.2));
+                    resizeMarkers();
+                }
+            }
+        });
+    </script>
+</body>
+<p>powered by <a href="https://tipape.tech">TIPAPE</a></p>
+</html>

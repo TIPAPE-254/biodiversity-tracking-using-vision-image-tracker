@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Biodiversity Animal Classifier</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: #111;
+            color: #fff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            min-height: 100vh;
+        }
+
+        .main-card {
+            max-width: 500px;
+            margin: 60px auto;
+            background: #fff;
+            border-radius: 18px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25), 0 1.5px 8px rgba(34, 139, 34, 0.12);
+            color: #222;
+            padding: 32px 24px 24px 24px;
+        }
+
+        .card-header {
+            background: linear-gradient(90deg, #27ae60 0%, #145a32 100%);
+            color: #fff;
+            border-radius: 16px 16px 0 0;
+            text-align: center;
+            font-size: 1.5em;
+            font-weight: bold;
+            margin-bottom: 18px;
+            padding: 18px 0 10px 0;
+            box-shadow: 0 2px 8px rgba(34, 139, 34, 0.18);
+        }
+
+        .form-label {
+            color: #145a32;
+            font-weight: 500;
+        }
+
+        .btn-green {
+            background: linear-gradient(90deg, #27ae60 0%, #145a32 100%);
+            color: #fff;
+            border: none;
+            border-radius: 6px;
+            font-weight: bold;
+            box-shadow: 0 2px 8px rgba(34, 139, 34, 0.18);
+            transition: background 0.2s;
+        }
+
+        .btn-green:hover {
+            background: linear-gradient(90deg, #145a32 0%, #27ae60 100%);
+        }
+
+        .result {
+            background: #fff;
+            color: #222;
+            border-radius: 12px;
+            box-shadow: 0 4px 16px rgba(34, 139, 34, 0.18);
+            padding: 20px;
+            margin-top: 24px;
+            text-align: center;
+        }
+
+        .result img {
+            max-width: 220px;
+            border-radius: 10px;
+            margin-bottom: 16px;
+            box-shadow: 0 2px 8px rgba(34, 139, 34, 0.18);
+        }
+
+        .result h2 {
+            color: #27ae60;
+            margin-bottom: 8px;
+        }
+
+        .result p,
+        .result h3 {
+            margin: 6px 0;
+        }
+
+        .location-note {
+            color: #145a32;
+            font-size: 0.9rem;
+            margin-top: 8px;
+        }
+
+        .suggest-list {
+            list-style: none;
+            padding-left: 0;
+            margin-top: 10px;
+            max-height: 180px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            display: none;
+            background: #fff;
+            color: #111;
+        }
+
+        .suggest-item {
+            padding: 8px 10px;
+            border-bottom: 1px solid #eee;
+            cursor: pointer;
+            font-size: 0.92rem;
+            color: #111;
+        }
+
+        .suggest-item:last-child {
+            border-bottom: none;
+        }
+
+        .suggest-item:hover,
+        .suggest-item.active {
+            background: #e8f8ef;
+        }
+
+        .suggest-badge {
+            font-size: 0.75rem;
+            margin-left: 8px;
+        }
+
+        .manual-coords {
+            display: none;
+            margin-top: 12px;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            background: #f8f9fa;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="main-card shadow-lg">
+        <div class="card-header">
+            AI Biodiversity Monitoring System
+        </div>
+        <form id="predictForm" method="POST" enctype="multipart/form-data">
+            <div class="mb-3">
+                <label for="file" class="form-label">Upload Animal Image <span style="color:#145a32;">or take a photo</span></label>
+                <input type="file" class="form-control mb-2" id="file" name="file" accept="image/*" required>
+                <button type="button" class="btn btn-outline-success w-100 mb-2" id="takePhotoBtn">📸 Take a Photo</button>
+                <div id="cameraPreviewContainer" style="display:none; flex-direction:column; align-items:center; margin-bottom:10px;">
+                    <video id="cameraPreview" autoplay playsinline style="width:100%; max-width:350px; border-radius:8px; margin-bottom:8px;"></video>
+                    <button type="button" class="btn btn-success mb-2" id="capturePhotoBtn">Capture</button>
+                </div>
+                <input type="hidden" id="lat" name="lat">
+                <input type="hidden" id="lon" name="lon">
+                <input type="hidden" id="location_text" name="location_text">
+                <div class="location-note">If you take a photo, your live location will be used. If you upload an image, you must enter the location.</div>
+                <span id="liveLocationStatus" style="display:block;"></span>
+            </div>
+            <button type="submit" class="btn btn-green w-100 py-2" id="analyzeBtn">Analyze Animal</button>
+            <script>
+            // Camera/photo logic
+            const takePhotoBtn = document.getElementById('takePhotoBtn');
+            const fileInput = document.getElementById('file');
+            const liveLocationStatus = document.getElementById('liveLocationStatus');
+            const analyzeBtn = document.getElementById('analyzeBtn');
+            const cameraPreviewContainer = document.getElementById('cameraPreviewContainer');
+            const cameraPreview = document.getElementById('cameraPreview');
+            const capturePhotoBtn = document.getElementById('capturePhotoBtn');
+            let cameraStream = null;
+            let isPhotoTaken = false;
+
+            // Take a Photo: open camera preview, wait for user to capture
+            takePhotoBtn.addEventListener('click', async function() {
+                cameraPreviewContainer.style.display = 'flex';
+                takePhotoBtn.style.display = 'none';
+                fileInput.disabled = true;
+                analyzeBtn.disabled = true;
+                liveLocationStatus.textContent = '';
+                try {
+                    cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+                    cameraPreview.srcObject = cameraStream;
+                    await cameraPreview.play();
+                } catch (err) {
+                    liveLocationStatus.textContent = 'Camera access denied.';
+                    cameraPreviewContainer.style.display = 'none';
+                    takePhotoBtn.style.display = '';
+                    fileInput.disabled = false;
+                }
+            });
+
+            // Capture photo when user clicks 'Capture'
+            capturePhotoBtn.addEventListener('click', function() {
+                const canvas = document.createElement('canvas');
+                canvas.width = cameraPreview.videoWidth;
+                canvas.height = cameraPreview.videoHeight;
+                canvas.getContext('2d').drawImage(cameraPreview, 0, 0, canvas.width, canvas.height);
+                canvas.toBlob(async (blob) => {
+                    const file = new File([blob], 'capture.jpg', { type: 'image/jpeg' });
+                    const dt = new DataTransfer();
+                    dt.items.add(file);
+                    fileInput.files = dt.files;
+                    // Clean up camera
+                    if (cameraStream) {
+                        cameraStream.getTracks().forEach(track => track.stop());
+                        cameraPreview.srcObject = null;
+                        cameraStream = null;
+                    }
+                    cameraPreviewContainer.style.display = 'none';
+                    takePhotoBtn.style.display = '';
+                    fileInput.disabled = false;
+                    isPhotoTaken = true;
+                    // Clear hidden fields
+                    document.getElementById('lat').value = '';
+                    document.getElementById('lon').value = '';
+                    document.getElementById('location_text').value = '';
+                    // Always show location modal
+                    if (typeof locationModal !== 'undefined') {
+                        // Clear modal fields and focus input
+                        locationInput.value = '';
+                        manualLatInput.value = '';
+                        manualLonInput.value = '';
+                        locationStatus.textContent = '';
+                        setTimeout(() => locationInput.focus(), 300);
+                        locationModal.show();
+                    }
+                    analyzeBtn.disabled = true;
+                }, 'image/jpeg');
+            });
+
+            // Upload: require location entry
+            fileInput.addEventListener('change', function() {
+                // Always clear hidden fields on new file selection
+                document.getElementById('lat').value = '';
+                document.getElementById('lon').value = '';
+                document.getElementById('location_text').value = '';
+                if (!isPhotoTaken && fileInput.files.length > 0) {
+                    // Always show location modal for upload
+                    if (typeof locationModal !== 'undefined') {
+                        locationInput.value = '';
+                        manualLatInput.value = '';
+                        manualLonInput.value = '';
+                        locationStatus.textContent = '';
+                        setTimeout(() => locationInput.focus(), 300);
+                        locationModal.show();
+                    }
+                    analyzeBtn.disabled = true;
+                } else if (fileInput.files.length > 0) {
+                    // If photo was just taken, still show modal
+                    if (typeof locationModal !== 'undefined') {
+                        setTimeout(() => locationInput.focus(), 300);
+                        locationModal.show();
+                    }
+                    analyzeBtn.disabled = true;
+                }
+                isPhotoTaken = false;
+            });
+            </script>
+        </form>
+        {% if location_error %}
+        <div class="alert alert-warning mt-3">{{ location_error }}</div>
+        {% endif %}
+        {% if img_path %}
+        <div class="result mt-4">
+            <img src="{{ img_path }}" alt="Uploaded animal image">
+            <h2>{{ prediction }}
+                {% if info.iucn_code in ['VU', 'EN', 'CR'] %}
+                <span class="badge bg-danger ms-2">Endangered</span>
+                {% elif info.iucn_code %}
+                <span class="badge bg-success ms-2">Not Endangered</span>
+                {% endif %}
+            </h2>
+            <p><b>Confidence:</b> {{ confidence }}%</p>
+            <h3>Species Information</h3>
+            <p><b>Scientific Name:</b> {{ info.scientific_name or 'Unknown' }}</p>
+            <p><b>Conservation Status:</b> {{ info.iucn_status or info.status or 'Unknown' }}</p>
+            <p><b>Habitat:</b> {{ info.habitat or 'Unknown' }}</p>
+            <p><b>Location:</b> {{ info.kenya_parks|join(', ') if info.kenya_parks else 'Unknown' }}</p>
+            <p><b>Population Trend:</b> {{ info.population_trend or 'Unknown' }}</p>
+            <p><b>Diet:</b> {{ info.diet or 'Unknown' }}</p>
+            <a href="/dashboard" class="btn btn-outline-success mt-3">View Biodiversity Dashboard</a>
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="modal fade" id="locationModal" tabindex="-1" aria-labelledby="locationModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="locationModalLabel">Where Was This Image Taken?</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <label for="locationInput" class="form-label">Enter place name or area</label>
+                    <input type="text" id="locationInput" class="form-control" placeholder="e.g., Masai Mara, Narok"
+                        required>
+                    <ul id="locationSuggestions" class="suggest-list"></ul>
+                    <div id="manualCoordsSection" class="manual-coords">
+                        <div class="small text-muted mb-2">No suggestions found. Enter coordinates manually.</div>
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <label for="manualLat" class="form-label mb-1">Latitude</label>
+                                <input type="number" step="any" id="manualLat" class="form-control"
+                                    placeholder="e.g., -1.286">
+                            </div>
+                            <div class="col-6">
+                                <label for="manualLon" class="form-label mb-1">Longitude</label>
+                                <input type="number" step="any" id="manualLon" class="form-control"
+                                    placeholder="e.g., 36.817">
+                            </div>
+                        </div>
+                    </div>
+                    <div id="locationStatus" class="mt-2 text-muted"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" id="confirmLocationBtn" class="btn btn-success">Continue Prediction</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Hardcoded offline location coordinates
+        const offlineLocations = {
+            "nairobi": {
+                display_name: "Nairobi, Kenya",
+                lat: -1.2865,
+                lon: 36.8172,
+                is_kenya: true
+            },
+            "amboseli": {
+                display_name: "Amboseli, Kenya",
+                lat: -2.6522,
+                lon: 37.2600,
+                is_kenya: true
+            },
+            "nairobi national park": {
+                display_name: "Nairobi National Park, Kenya",
+                lat: -1.3521,
+                lon: 36.7826,
+                is_kenya: true
+            },
+            "amboseli national park": {
+                display_name: "Amboseli National Park, Kenya",
+                lat: -2.6522,
+                lon: 37.2600,
+                is_kenya: true
+            }
+        };
+
+        const predictForm = document.getElementById("predictForm");
+        const locationModalElement = document.getElementById("locationModal");
+        const locationModal = new bootstrap.Modal(locationModalElement);
+                // Extra: When modal is hidden, check if location is valid, else keep analyzeBtn disabled
+                locationModalElement.addEventListener('hidden.bs.modal', function () {
+                    const lat = document.getElementById('lat').value;
+                    const lon = document.getElementById('lon').value;
+                    const locationText = document.getElementById('location_text').value;
+                    if (!lat || !lon || !locationText || isNaN(parseFloat(lat)) || isNaN(parseFloat(lon))) {
+                        analyzeBtn.disabled = true;
+                    } else {
+                        analyzeBtn.disabled = false;
+                    }
+                });
+        const locationInput = document.getElementById("locationInput");
+        const locationSuggestions = document.getElementById("locationSuggestions");
+        const locationStatus = document.getElementById("locationStatus");
+        const confirmLocationBtn = document.getElementById("confirmLocationBtn");
+        const manualCoordsSection = document.getElementById("manualCoordsSection");
+        const manualLatInput = document.getElementById("manualLat");
+        const manualLonInput = document.getElementById("manualLon");
+
+        let readyToSubmit = false;
+        let selectedSuggestion = null;
+        let debounceTimer = null;
+        let hasSuggestions = false;
+
+        // Always show location modal when Analyze is clicked
+        analyzeBtn.addEventListener('click', function (event) {
+            const lat = document.getElementById('lat').value;
+            const lon = document.getElementById('lon').value;
+            const locationText = document.getElementById('location_text').value;
+            if (!lat || !lon || !locationText || isNaN(parseFloat(lat)) || isNaN(parseFloat(lon))) {
+                event.preventDefault();
+                if (typeof locationModal !== 'undefined') {
+                    // Only show the modal, do not show error here
+                    locationStatus.textContent = "";
+                    locationStatus.className = "mt-2 text-muted";
+                    setTimeout(() => locationInput.focus(), 300);
+                    locationModal.show();
+                }
+                analyzeBtn.disabled = true;
+                readyToSubmit = false;
+                return false;
+            }
+        });
+
+        // Only allow form submit if readyToSubmit is set and all fields are valid
+        predictForm.addEventListener("submit", function (event) {
+            const lat = document.getElementById('lat').value;
+            const lon = document.getElementById('lon').value;
+            const locationText = document.getElementById('location_text').value;
+            const latNum = parseFloat(lat);
+            const lonNum = parseFloat(lon);
+            
+            // Strict validation: all fields must be present and valid
+            if (!readyToSubmit || !lat || !lon || !locationText || isNaN(latNum) || isNaN(lonNum)) {
+                event.preventDefault();
+                event.stopPropagation();
+                // Show error and force location modal
+                if (typeof locationModal !== 'undefined') {
+                    locationStatus.textContent = "Please provide where the image was taken and wait for location lookup before prediction.";
+                    locationStatus.className = "mt-2 text-danger";
+                    setTimeout(() => locationInput.focus(), 300);
+                    locationModal.show();
+                }
+                analyzeBtn.disabled = true;
+                readyToSubmit = false;
+                return false;
+            }
+            
+            // Additional validation: check if coordinates are within valid range
+            if (latNum < -90 || latNum > 90 || lonNum < -180 || lonNum > 180) {
+                event.preventDefault();
+                event.stopPropagation();
+                locationStatus.textContent = "Invalid coordinates. Please provide valid latitude (-90 to 90) and longitude (-180 to 180).";
+                locationStatus.className = "mt-2 text-danger";
+                setTimeout(() => locationInput.focus(), 300);
+                locationModal.show();
+                analyzeBtn.disabled = true;
+                readyToSubmit = false;
+                return false;
+            }
+            
+            readyToSubmit = false;
+            analyzeBtn.disabled = true;
+        });
+
+        function renderSuggestions(suggestions) {
+            locationSuggestions.innerHTML = "";
+            selectedSuggestion = null;
+            hasSuggestions = !!(suggestions && suggestions.length > 0);
+
+            if (!suggestions || suggestions.length === 0) {
+                locationSuggestions.style.display = "none";
+                manualCoordsSection.style.display = "block";
+                return;
+            }
+
+            manualCoordsSection.style.display = "none";
+
+            suggestions.forEach((item) => {
+                const li = document.createElement("li");
+                li.className = "suggest-item";
+                li.textContent = item.display_name;
+
+                if (item.is_kenya) {
+                    const badge = document.createElement("span");
+                    badge.className = "badge text-bg-success suggest-badge";
+                    badge.textContent = "Kenya";
+                    li.appendChild(badge);
+                }
+
+                li.addEventListener("click", () => {
+                    selectedSuggestion = item;
+                    locationInput.value = item.display_name;
+                    document.querySelectorAll(".suggest-item").forEach((el) => el.classList.remove("active"));
+                    li.classList.add("active");
+                    locationStatus.textContent = item.is_kenya
+                        ? "Kenya location selected."
+                        : "African location selected.";
+                    locationStatus.className = "mt-2 text-success";
+                });
+
+                locationSuggestions.appendChild(li);
+            });
+
+            locationSuggestions.style.display = "block";
+        }
+
+        async function fetchSuggestions(query) {
+            const queryLower = query.toLowerCase().trim();
+            
+            // Check hardcoded offline locations first
+            const offlineSuggestions = Object.values(offlineLocations).filter(loc =>
+                loc.display_name.toLowerCase().includes(queryLower)
+            );
+
+            if (offlineSuggestions.length > 0) {
+                renderSuggestions(offlineSuggestions);
+                return;
+            }
+
+            // Fall back to API for other suggestions
+            const response = await fetch(`/api/location_suggest?q=${encodeURIComponent(query)}`);
+            if (!response.ok) {
+                throw new Error("Could not fetch location suggestions.");
+            }
+            const data = await response.json();
+            renderSuggestions(data.suggestions || []);
+        }
+
+        async function resolveLocation(query) {
+            // Check hardcoded offline locations first
+            const queryLower = query.toLowerCase().trim();
+            if (offlineLocations[queryLower]) {
+                const loc = offlineLocations[queryLower];
+                return {
+                    lat: loc.lat,
+                    lon: loc.lon,
+                    label: loc.display_name,
+                    isKenya: loc.is_kenya
+                };
+            }
+
+            // Fall back to API for other locations
+            const response = await fetch("/api/location_resolve", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ q: query })
+            });
+
+            const data = await response.json();
+            if (!response.ok) {
+                throw new Error(data.error || "Could not resolve location.");
+            }
+
+            return {
+                lat: data.lat,
+                lon: data.lon,
+                label: data.display_name,
+                isKenya: data.is_kenya
+            };
+        }
+
+        locationInput.addEventListener("input", function () {
+            const query = locationInput.value.trim();
+            selectedSuggestion = null;
+            locationStatus.textContent = "";
+            locationStatus.className = "mt-2 text-muted";
+            hasSuggestions = false;
+            manualCoordsSection.style.display = "none";
+
+            clearTimeout(debounceTimer);
+            if (query.length < 2) {
+                locationSuggestions.style.display = "none";
+                return;
+            }
+
+            debounceTimer = setTimeout(async () => {
+                try {
+                    await fetchSuggestions(query);
+                } catch (error) {
+                    locationStatus.textContent = error.message;
+                    locationStatus.className = "mt-2 text-danger";
+                }
+            }, 250);
+        });
+
+        confirmLocationBtn.addEventListener("click", async function () {
+            const query = locationInput.value.trim();
+            if (!query) {
+                locationStatus.textContent = "Please enter where the image was taken.";
+                locationStatus.className = "mt-2 text-danger";
+                return;
+            }
+
+            if (!selectedSuggestion || selectedSuggestion.display_name !== query) {
+                if (hasSuggestions) {
+                    locationStatus.textContent = "Please choose a suggested African location from the list.";
+                    locationStatus.className = "mt-2 text-danger";
+                    return;
+                }
+
+                const manualLat = parseFloat(manualLatInput.value);
+                const manualLon = parseFloat(manualLonInput.value);
+                if (!Number.isFinite(manualLat) || !Number.isFinite(manualLon)) {
+                    locationStatus.textContent = "No suggestions found. Enter valid latitude and longitude to continue.";
+                    locationStatus.className = "mt-2 text-danger";
+                    return;
+                }
+
+                document.getElementById("lat").value = manualLat;
+                document.getElementById("lon").value = manualLon;
+                document.getElementById("location_text").value = query;
+
+                readyToSubmit = true;
+                analyzeBtn.disabled = false;
+                locationModal.hide();
+                setTimeout(() => {
+                    // Only submit if all fields are valid
+                    if (
+                        document.getElementById('lat').value &&
+                        document.getElementById('lon').value &&
+                        document.getElementById('location_text').value &&
+                        !isNaN(parseFloat(document.getElementById('lat').value)) &&
+                        !isNaN(parseFloat(document.getElementById('lon').value))
+                    ) {
+                        predictForm.submit();
+                    } else {
+                        analyzeBtn.disabled = true;
+                        readyToSubmit = false;
+                    }
+                }, 300);
+                return;
+            }
+
+            confirmLocationBtn.disabled = true;
+            locationStatus.textContent = "Looking up coordinates...";
+            locationStatus.className = "mt-2 text-muted";
+
+            try {
+                const loc = await resolveLocation(query);
+                document.getElementById("lat").value = loc.lat;
+                document.getElementById("lon").value = loc.lon;
+                document.getElementById("location_text").value = loc.label;
+
+                readyToSubmit = true;
+                analyzeBtn.disabled = false;
+                locationModal.hide();
+                setTimeout(() => {
+                    if (
+                        document.getElementById('lat').value &&
+                        document.getElementById('lon').value &&
+                        document.getElementById('location_text').value &&
+                        !isNaN(parseFloat(document.getElementById('lat').value)) &&
+                        !isNaN(parseFloat(document.getElementById('lon').value))
+                    ) {
+                        predictForm.submit();
+                    } else {
+                        analyzeBtn.disabled = true;
+                        readyToSubmit = false;
+                    }
+                }, 300);
+            } catch (error) {
+                locationStatus.textContent = error.message;
+                locationStatus.className = "mt-2 text-danger";
+            } finally {
+                confirmLocationBtn.disabled = false;
+            }
+        });
+    </script>
+</body>
+
+</html>
+

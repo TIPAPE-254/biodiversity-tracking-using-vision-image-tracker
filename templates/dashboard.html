@@ -1,0 +1,79 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<title>Biodiversity Dashboard</title>
+	<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+	<style>
+		#map { height: 400px; margin-bottom: 20px; }
+		.alert { color: #fff; background: #c00; padding: 10px; border-radius: 5px; margin: 10px 0; }
+		.metrics { margin: 20px 0; font-size: 1.2em; }
+	</style>
+</head>
+<body>
+	<h1>Biodiversity Dashboard</h1>
+
+	{% if alerts %}
+		<div class="alert">{{ alerts[0] }}</div>
+	{% endif %}
+
+	<div class="metrics">
+		<strong>Species Richness:</strong> {{ richness }}<br>
+		<strong>Shannon Index:</strong> {{ shannon|round(2) }}
+	</div>
+
+
+	<div id="map" style="height:400px"></div>
+	<script id="geojson-data" type="application/json">{{ geojson|tojson }}</script>
+	<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+	<script>
+	var map = L.map('map').setView([-1.3, 36.8], 7);
+	L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+	function getResponsiveRadius() {
+		var mapRect = map.getContainer().getBoundingClientRect();
+		var shortestSide = Math.min(mapRect.width || 400, mapRect.height || 400);
+		return Math.max(4, Math.min(10, Math.round(shortestSide / 50)));
+	}
+
+	function styleForFeature(feature) {
+		var radius = getResponsiveRadius();
+		return {
+			radius: radius,
+			fillColor: feature.properties.species=='zebra' ? 'orange' : 'brown',
+			color: 'white',
+			weight: Math.max(1, Math.round(radius / 3)),
+			fillOpacity: 0.8
+		};
+	}
+	var payload = document.getElementById('geojson-data');
+	var geojson = [];
+	if (payload) {
+		try {
+			geojson = JSON.parse(payload.textContent || '[]');
+		} catch (err) {
+			geojson = [];
+		}
+	}
+	var layer = L.geoJSON(geojson, {
+		pointToLayer: function (feature, latlng) {
+			return L.circleMarker(latlng, styleForFeature(feature));
+		}
+	}).addTo(map);
+
+	window.addEventListener('resize', function () {
+		map.invalidateSize();
+		layer.eachLayer(function (marker) {
+			if (!marker.feature || typeof marker.setStyle !== 'function') {
+				return;
+			}
+			marker.setStyle(styleForFeature(marker.feature));
+		});
+	});
+	</script>
+
+	<h2>Species Sightings Per Day</h2>
+	<div>{{ daily_counts|safe }}</div>
+
+</body>
+</html>
