@@ -586,8 +586,6 @@
                     if (typeof locationModal !== 'undefined') {
                         // Clear modal fields and focus input
                         locationInput.value = '';
-                        manualLatInput.value = '';
-                        manualLonInput.value = '';
                         locationStatus.textContent = '';
                         setTimeout(() => locationInput.focus(), 300);
                         locationModal.show();
@@ -606,8 +604,6 @@
                     // Always show location modal for upload
                     if (typeof locationModal !== 'undefined') {
                         locationInput.value = '';
-                        manualLatInput.value = '';
-                        manualLonInput.value = '';
                         locationStatus.textContent = '';
                         setTimeout(() => locationInput.focus(), 300);
                         locationModal.show();
@@ -648,27 +644,30 @@
             const manualLonInput = document.getElementById('manualLonInput');
             const manualLocNameInput = document.getElementById('manualLocNameInput');
 
-            function checkCoordinateInputs() {
-                const lat = parseFloat(manualLatInput.value);
-                const lon = parseFloat(manualLonInput.value);
-                const locName = manualLocNameInput.value.trim();
+            // Only set up handlers if elements exist
+            if (manualLatInput && manualLonInput && manualLocNameInput) {
+                function checkCoordinateInputs() {
+                    const lat = parseFloat(manualLatInput.value);
+                    const lon = parseFloat(manualLonInput.value);
+                    const locName = manualLocNameInput.value.trim();
 
-                if (!isNaN(lat) && !isNaN(lon) && locName) {
-                    document.getElementById('lat').value = lat;
-                    document.getElementById('lon').value = lon;
-                    document.getElementById('location_text').value = locName;
-                    analyzeBtn.disabled = false;
-                } else {
-                    analyzeBtn.disabled = true;
+                    if (!isNaN(lat) && !isNaN(lon) && locName) {
+                        document.getElementById('lat').value = lat;
+                        document.getElementById('lon').value = lon;
+                        document.getElementById('location_text').value = locName;
+                        analyzeBtn.disabled = false;
+                    } else {
+                        analyzeBtn.disabled = true;
+                    }
                 }
-            }
 
-            manualLatInput.addEventListener('change', checkCoordinateInputs);
-            manualLonInput.addEventListener('change', checkCoordinateInputs);
-            manualLocNameInput.addEventListener('change', checkCoordinateInputs);
-            manualLatInput.addEventListener('input', checkCoordinateInputs);
-            manualLonInput.addEventListener('input', checkCoordinateInputs);
-            manualLocNameInput.addEventListener('input', checkCoordinateInputs);
+                manualLatInput.addEventListener('change', checkCoordinateInputs);
+                manualLonInput.addEventListener('change', checkCoordinateInputs);
+                manualLocNameInput.addEventListener('change', checkCoordinateInputs);
+                manualLatInput.addEventListener('input', checkCoordinateInputs);
+                manualLonInput.addEventListener('input', checkCoordinateInputs);
+                manualLocNameInput.addEventListener('input', checkCoordinateInputs);
+            }
                 </form>
                 
                 {% if location_error %}
@@ -816,8 +815,9 @@
         const locationStatus = document.getElementById("locationStatus");
         const confirmLocationBtn = document.getElementById("confirmLocationBtn");
         const manualCoordsSection = document.getElementById("manualCoordsSection");
-        const manualLatInput = document.getElementById("manualLat");
-        const manualLonInput = document.getElementById("manualLon");
+        // Modal coordinate inputs
+        const modalManualLatInput = document.getElementById("manualLat");
+        const modalManualLonInput = document.getElementById("manualLon");
 
         let readyToSubmit = false;
         let selectedSuggestion = null;
@@ -1033,8 +1033,18 @@
                     return;
                 }
 
-                const manualLat = parseFloat(manualLatInput.value);
-                const manualLon = parseFloat(manualLonInput.value);
+                // Get values from modal coordinate inputs
+                const manualLatEl = document.getElementById('manualLat');
+                const manualLonEl = document.getElementById('manualLon');
+                
+                if (!manualLatEl || !manualLonEl) {
+                    locationStatus.textContent = "Coordinate input fields not found.";
+                    locationStatus.className = "mt-2 text-danger";
+                    return;
+                }
+
+                const manualLat = parseFloat(manualLatEl.value);
+                const manualLon = parseFloat(manualLonEl.value);
                 if (!Number.isFinite(manualLat) || !Number.isFinite(manualLon)) {
                     locationStatus.textContent = "No suggestions found. Enter valid latitude and longitude to continue.";
                     locationStatus.className = "mt-2 text-danger";
