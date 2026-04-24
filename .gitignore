@@ -1,1 +1,6 @@
 
+*.h5
+*.npy
+model/
+__pycache__/
+static/uploads/*.mp4
