@@ -4,3 +4,9 @@
 model/
 __pycache__/
 static/uploads/*.mp4
+*.h5
+*.npy
+data/
+prepared/
+static/uploads/
+__pycache__/
